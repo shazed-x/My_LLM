@@ -262,6 +262,7 @@ if [[ "$TAILSCALE_ENABLED" == true ]]; then
 fi
 printf '\nSetup complete. Backend: %s\nGateway: http://127.0.0.1:%s/v1\n' "$LLM_BACKEND" "${GATEWAY_PORT:-4000}"
 if [[ -n "$TAILSCALE_URL" ]]; then
-  printf 'Laptop URL: %s\n\nInstall Tailscale on your laptop and sign in to the same account.\nSet GPU_AGENT_BASE_URL to the URL above.\nSet GPU_AGENT_API_KEY to the API_KEY stored in this server\047s .env file.\n' "$TAILSCALE_URL"
+  printf 'Laptop URL: %s\n\nInstall Tailscale on your laptop and sign in to the same account.\nThe My_agent laptop setup will find this server automatically.\n' "$TAILSCALE_URL"
 fi
+printf '\nCopy this API key into the My_agent laptop setup when prompted (input is hidden):\n%s\nKeep this key private.\n' "$API_KEY"
 printf 'Run ./scripts/healthcheck.sh to verify the gateway.\n'

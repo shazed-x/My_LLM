@@ -102,9 +102,6 @@ if [[ "$INTERACTIVE" == true ]]; then
   fi
   ask_choice 'Open gateway directly on public network? (not recommended)' "$(get_env EXPOSE_PUBLIC_PORT)" 'true false' VALUE
   set_env EXPOSE_PUBLIC_PORT "$VALUE"
-  CURRENT_KEY=$(get_env API_KEY)
-  if [[ -z "$CURRENT_KEY" || "$CURRENT_KEY" == changeme ]]; then CURRENT_KEY="sk-gpu-$(openssl rand -hex 32)"; fi
-  set_env API_KEY "$CURRENT_KEY"
   log 'Saved settings in .env with owner-only permissions.'
 fi
 
@@ -113,7 +110,6 @@ set -a
 # shellcheck disable=SC1091
 . ./.env
 set +a
-: "${API_KEY:?API_KEY is required in .env}"
 [[ "$LLM_BACKEND" == vllm || "$LLM_BACKEND" == ollama ]] || die 'LLM_BACKEND must be vllm or ollama.'
 [[ "$EXPOSE_PUBLIC_PORT" == true || "$EXPOSE_PUBLIC_PORT" == false ]] || die 'EXPOSE_PUBLIC_PORT must be true or false.'
 
@@ -128,11 +124,6 @@ else
   export LLM_MODEL="openai/${VLLM_MODEL}" LLM_API_BASE="http://127.0.0.1:${VLLM_PORT:-8000}/v1"
 fi
 set_env LLM_BACKEND_KEY sk-local-backend
-if [[ "$API_KEY" == changeme ]]; then
-  API_KEY="sk-gpu-$(openssl rand -hex 32)"
-  set_env API_KEY "$API_KEY"
-  export API_KEY
-fi
 
 log 'GPU detected:'
 "${SUDO[@]}" apt-get update -qq
@@ -264,5 +255,4 @@ printf '\nSetup complete. Backend: %s\nGateway: http://127.0.0.1:%s/v1\n' "$LLM_
 if [[ -n "$TAILSCALE_URL" ]]; then
   printf 'Laptop URL: %s\n\nInstall Tailscale on your laptop and sign in to the same account.\nThe My_agent laptop setup will find this server automatically.\n' "$TAILSCALE_URL"
 fi
-printf '\nCopy this API key into the My_agent laptop setup when prompted (input is hidden):\n%s\nKeep this key private.\n' "$API_KEY"
 printf 'Run ./scripts/healthcheck.sh to verify the gateway.\n'

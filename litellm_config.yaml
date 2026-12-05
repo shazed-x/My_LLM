@@ -22,7 +22,7 @@ router_settings:
     reasoning: reasoning
 
 general_settings:
-  master_key: os.environ/API_KEY
+  dangerously_permit_weak_or_unset_master_key: true
   drop_params: true
 
 litellm_settings:

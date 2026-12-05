@@ -27,9 +27,9 @@ Check model size and license before download. Ensure the model and context fit t
 
 ## Connection and API
 
-The gateway listens on localhost port 4000 by default; Tailscale Serve exposes it only to the tailnet over HTTPS. The laptop agent uses `https://SERVER-MAGICDNS-NAME.ts.net/v1` and the generated API key. API routes include OpenAI-compatible `/v1/models` and `/v1/chat/completions` plus LiteLLM's Anthropic-compatible `/v1/messages`.
+The gateway listens on localhost port 4000 by default; Tailscale Serve exposes it only to the tailnet over HTTPS. The laptop agent uses `https://SERVER-MAGICDNS-NAME.ts.net/v1`. LiteLLM bearer-key authentication is disabled to avoid a second credential; Tailscale membership is the access boundary. Any device/user admitted to your tailnet can call this model, so keep tailnet membership and ACLs restricted to devices you trust. API routes include OpenAI-compatible `/v1/models` and `/v1/chat/completions` plus LiteLLM's Anthropic-compatible `/v1/messages`.
 
-Tailscale Serve must be enabled for the tailnet on first use. Never enable Tailscale Funnel or open the gateway publicly for this setup.
+Tailscale Serve must be enabled for the tailnet on first use. Never enable Tailscale Funnel or open the gateway publicly for this setup. The no-key mode is accepted by LiteLLM only with its dangerous-configuration opt-in; it is appropriate here only because the gateway is loopback-bound and Tailscale Serve is private.
 
 ## Operations
 

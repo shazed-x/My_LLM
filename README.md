@@ -11,7 +11,7 @@ chmod +x setup.sh
 ./setup.sh
 ```
 
-The wizard asks which backend to run, the model URL/repository, GPU/context settings, whether to enable Tailscale, and the gateway key. On a normal Ubuntu host it uses systemd. On container hosts without systemd it starts services as logged background processes; those processes end when the host/container stops, so rerun setup after a restart.
+The wizard asks which backend to run, the model URL/repository, GPU/context settings, and whether to enable Tailscale. No API-key prompt is required. On a normal Ubuntu host it uses systemd. On container hosts without systemd it starts services as logged background processes; those processes end when the host/container stops, so rerun setup after a restart.
 
 When the GPU server is not authenticated to Tailscale, setup prints a login link. Open it and sign in. The first time Serve is used, Tailscale may print a second tailnet administration link to enable Serve. Approve it, then rerun setup if needed. Install Tailscale on each laptop and sign in to the same tailnet. The setup prints the private gateway URL to give My_agent.
 

@@ -158,6 +158,31 @@ else
   if ! command -v ollama >/dev/null; then curl -fsSL https://ollama.com/install.sh | "${SUDO[@]}" sh; fi
 fi
 
+OLLAMA_PROXY_PORT="${OLLAMA_PROXY_PORT:-11435}"
+if [[ "$LLM_BACKEND" == ollama ]]; then
+  "${SUDO[@]}" install -m 755 scripts/ollama_proxy.py "$NATIVE_ROOT/ollama_proxy.py"
+  if [[ "$SYSTEMD" == true ]]; then
+    "${SUDO[@]}" tee /etc/systemd/system/gpu-llm-ollama-proxy.service >/dev/null <<UNIT
+[Unit]
+Description=Loopback Ollama model-management proxy
+After=ollama.service
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/python3 $NATIVE_ROOT/ollama_proxy.py --listen-port $OLLAMA_PROXY_PORT --ollama-port ${OLLAMA_PORT:-11434}
+Restart=on-failure
+RestartSec=3
+[Install]
+WantedBy=multi-user.target
+UNIT
+    "${SUDO[@]}" systemctl daemon-reload
+    "${SUDO[@]}" systemctl enable --now gpu-llm-ollama-proxy
+    "${SUDO[@]}" systemctl restart gpu-llm-ollama-proxy
+  else
+    start_background gpu-llm-ollama-proxy python3 "$NATIVE_ROOT/ollama_proxy.py" --listen-port "$OLLAMA_PROXY_PORT" --ollama-port "${OLLAMA_PORT:-11434}"
+  fi
+fi
+
 TAILSCALE_ENABLED=false
 if [[ "${TAILSCALE_ENABLE:-true}" == true ]]; then
   command -v tailscale >/dev/null || curl -fsSL https://tailscale.com/install.sh | "${SUDO[@]}" sh
@@ -268,7 +293,7 @@ if [[ "$TAILSCALE_ENABLED" == true ]]; then
   tailscale_cmd serve --bg "${GATEWAY_PORT:-4000}"
   if [[ "$LLM_BACKEND" == ollama ]]; then
     # Serve Ollama's management API only on the private Tailscale HTTPS endpoint.
-    tailscale_cmd serve --bg --set-path=/ollama "http://127.0.0.1:${OLLAMA_PORT:-11434}"
+    tailscale_cmd serve --bg --set-path=/ollama "http://127.0.0.1:${OLLAMA_PROXY_PORT:-11435}"
   fi
   TAILSCALE_DNS=$(tailscale_cmd status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"].get("DNSName", "").rstrip("."))')
   [[ -n "$TAILSCALE_DNS" ]] && TAILSCALE_URL="https://${TAILSCALE_DNS}/v1"

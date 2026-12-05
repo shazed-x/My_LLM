@@ -12,7 +12,15 @@ start_background() {
   local name=$1; shift
   local pidfile="/var/run/${name}.pid" logfile="/var/log/${name}.log" pid=''
   if [[ -f "$pidfile" ]]; then pid=$(<"$pidfile"); fi
-  if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then log "$name is already running (PID $pid)."; return; fi
+  if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+    log "Restarting $name (PID $pid) to apply current settings."
+    kill -TERM "$pid" 2>/dev/null || true
+    for _ in {1..10}; do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 1
+    done
+    if kill -0 "$pid" 2>/dev/null; then kill -KILL "$pid" 2>/dev/null || true; fi
+  fi
   nohup "$@" </dev/null >>"$logfile" 2>&1 &
   printf '%s\n' "$!" >"$pidfile"
   log "Started $name (PID $(<"$pidfile")); logs: $logfile"
@@ -115,13 +123,15 @@ set +a
 
 # LiteLLM must target the selected backend on the Compose network.
 if [[ "$LLM_BACKEND" == ollama ]]; then
-  set_env LLM_MODEL "ollama/${OLLAMA_DEFAULT_MODEL}"
-  set_env LLM_API_BASE 'http://127.0.0.1:11434'
-  export LLM_MODEL="ollama/${OLLAMA_DEFAULT_MODEL}" LLM_API_BASE='http://127.0.0.1:11434'
+  set_env LLM_MODEL "ollama_chat/${OLLAMA_DEFAULT_MODEL}"
+  set_env LLM_API_BASE "http://127.0.0.1:${OLLAMA_PORT:-11434}"
+  export LLM_MODEL="ollama_chat/${OLLAMA_DEFAULT_MODEL}" LLM_API_BASE="http://127.0.0.1:${OLLAMA_PORT:-11434}"
+  LITELLM_CONFIG="$SCRIPT_DIR/litellm_config_ollama.yaml"
 else
   set_env LLM_MODEL "openai/${VLLM_MODEL}"
   set_env LLM_API_BASE "http://127.0.0.1:${VLLM_PORT:-8000}/v1"
   export LLM_MODEL="openai/${VLLM_MODEL}" LLM_API_BASE="http://127.0.0.1:${VLLM_PORT:-8000}/v1"
+  LITELLM_CONFIG="$SCRIPT_DIR/litellm_config.yaml"
 fi
 set_env LLM_BACKEND_KEY sk-local-backend
 
@@ -185,12 +195,19 @@ fi
 
 if [[ "$LLM_BACKEND" == ollama ]]; then
   if [[ "$SYSTEMD" == true ]]; then
+    "${SUDO[@]}" mkdir -p /etc/systemd/system/ollama.service.d
+    "${SUDO[@]}" tee /etc/systemd/system/ollama.service.d/override.conf >/dev/null <<UNIT
+[Service]
+Environment="OLLAMA_HOST=127.0.0.1:${OLLAMA_PORT:-11434}"
+UNIT
+    "${SUDO[@]}" systemctl daemon-reload
     "${SUDO[@]}" systemctl enable --now ollama
+    "${SUDO[@]}" systemctl restart ollama
   else
-    start_background ollama-server ollama serve
+    OLLAMA_HOST="127.0.0.1:${OLLAMA_PORT:-11434}" start_background ollama-server ollama serve
   fi
-  until ollama list >/dev/null 2>&1; do sleep 2; done
-  ollama pull "$OLLAMA_DEFAULT_MODEL"
+  until OLLAMA_HOST="127.0.0.1:${OLLAMA_PORT:-11434}" ollama list >/dev/null 2>&1; do sleep 2; done
+  OLLAMA_HOST="127.0.0.1:${OLLAMA_PORT:-11434}" ollama pull "$OLLAMA_DEFAULT_MODEL"
 fi
 "${SUDO[@]}" install -m 600 .env "$NATIVE_ROOT/server.env"
 if [[ "$LLM_BACKEND" == vllm && "$SYSTEMD" == true ]]; then
@@ -234,7 +251,7 @@ Type=simple
 User=root
 WorkingDirectory=$SCRIPT_DIR
 EnvironmentFile=$NATIVE_ROOT/server.env
-ExecStart=$NATIVE_ROOT/gateway-venv/bin/litellm --config $SCRIPT_DIR/litellm_config.yaml --host 127.0.0.1 --port ${GATEWAY_PORT:-4000}
+ExecStart=$NATIVE_ROOT/gateway-venv/bin/litellm --config $LITELLM_CONFIG --host 127.0.0.1 --port ${GATEWAY_PORT:-4000}
 Restart=on-failure
 RestartSec=5
 [Install]
@@ -242,12 +259,17 @@ WantedBy=multi-user.target
 UNIT
 "${SUDO[@]}" systemctl daemon-reload
 "${SUDO[@]}" systemctl enable --now gpu-llm-gateway
+"${SUDO[@]}" systemctl restart gpu-llm-gateway
 else
-  start_background gpu-llm-gateway "$NATIVE_ROOT/gateway-venv/bin/litellm" --config "$SCRIPT_DIR/litellm_config.yaml" --host 127.0.0.1 --port "${GATEWAY_PORT:-4000}"
+  start_background gpu-llm-gateway "$NATIVE_ROOT/gateway-venv/bin/litellm" --config "$LITELLM_CONFIG" --host 127.0.0.1 --port "${GATEWAY_PORT:-4000}"
 fi
 TAILSCALE_URL=''
 if [[ "$TAILSCALE_ENABLED" == true ]]; then
   tailscale_cmd serve --bg "${GATEWAY_PORT:-4000}"
+  if [[ "$LLM_BACKEND" == ollama ]]; then
+    # Serve Ollama's management API only on the private Tailscale HTTPS endpoint.
+    tailscale_cmd serve --bg --set-path=/ollama "http://127.0.0.1:${OLLAMA_PORT:-11434}"
+  fi
   TAILSCALE_DNS=$(tailscale_cmd status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"].get("DNSName", "").rstrip("."))')
   [[ -n "$TAILSCALE_DNS" ]] && TAILSCALE_URL="https://${TAILSCALE_DNS}/v1"
 fi

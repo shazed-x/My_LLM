@@ -1,0 +1,36 @@
+model_list:
+  - model_name: default
+    litellm_params:
+      model: os.environ/LLM_MODEL
+      api_base: os.environ/LLM_API_BASE
+      api_key: os.environ/LLM_BACKEND_KEY
+  - model_name: coder
+    litellm_params:
+      model: os.environ/LLM_MODEL
+      api_base: os.environ/LLM_API_BASE
+      api_key: os.environ/LLM_BACKEND_KEY
+  - model_name: reasoning
+    litellm_params:
+      model: os.environ/LLM_MODEL
+      api_base: os.environ/LLM_API_BASE
+      api_key: os.environ/LLM_BACKEND_KEY
+  # Allow the laptop agent to select any model already pulled into Ollama.
+  - model_name: "ollama_chat/*"
+    litellm_params:
+      model: "ollama_chat/*"
+      api_base: os.environ/LLM_API_BASE
+      api_key: os.environ/LLM_BACKEND_KEY
+
+router_settings:
+  model_group_alias:
+    default: default
+    coder: coder
+    reasoning: reasoning
+
+general_settings:
+  dangerously_permit_weak_or_unset_master_key: true
+  drop_params: true
+
+litellm_settings:
+  set_verbose: false
+  request_timeout: 300

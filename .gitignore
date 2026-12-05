@@ -1,0 +1,7 @@
+.env
+.env.*.local
+*.log
+hf_cache/
+ollama_data/
+__pycache__/
+*.pyc
